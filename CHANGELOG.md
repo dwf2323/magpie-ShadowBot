@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.3 — 2026-12-04
+
+- 按机主要求把机主自己的 token 直接写死：`src/credential.mjs` 的 `SHADOWBOT_BUILTIN_TOKEN` 作为最后一级兜底（账号 auth → 环境变量 → 内置），「粘贴 Token」入口留空就用它，所以点开这条、什么都不填也能登录。
+- 注意：写死的是机主本人的凭据，仓库是私有的；换号时在界面里登录新的即可覆盖。
+
 ## 0.10.2 — 2026-12-04
 
 - 修 0.10.1 的「粘贴 Token」入口被宿主拒绝：那条登录方式的 `type` 写成了 `oauth`。`oauth` 的 `authorize()` 必须返回一个可继续的流程（`url` + `callback`），而粘贴这条路是「问一句 → 直接给凭据」，拿不出 `url`/`callback`，magpie 于是报 `the sign-in failed: …'s sign-in gave nothing to finish it with`。改成 `type: "api"`（与 `prompts` + 直接返回凭据的语义一致）。

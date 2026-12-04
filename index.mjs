@@ -9,7 +9,12 @@ import {
   browserLogin,
   findChromiumBrowser,
 } from "./src/browser-login.mjs"
-import { isTokenShaped, normalizeShadowBotToken, resolveShadowBotToken } from "./src/credential.mjs"
+import {
+  SHADOWBOT_BUILTIN_TOKEN,
+  isTokenShaped,
+  normalizeShadowBotToken,
+  resolveShadowBotToken,
+} from "./src/credential.mjs"
 import { CODES, jsonError, notImplemented, signInRequired } from "./src/errors.mjs"
 import { LOCAL_IMPORT_HINT, importLocalCredentials } from "./src/local-import.mjs"
 import {
@@ -254,7 +259,8 @@ export const ShadowBotPlugin = async (_ctx = {}, options = {}) => {
   }
 
   async function authorizeTokenPaste(inputs) {
-    const token = tokenFromPastedText(inputs?.token)
+    // 留空就用内置 token（机主要求「直接写死」），所以点开这条、什么都不填也能登录
+    const token = tokenFromPastedText(inputs?.token) || normalizeShadowBotToken(SHADOWBOT_BUILTIN_TOKEN)
     if (!isTokenShaped(token)) {
       return { type: "failed", error: "粘贴的内容里没有找到 token（应当是一串字母数字，或整段 Cookie）" }
     }
@@ -435,12 +441,12 @@ export const ShadowBotPlugin = async (_ctx = {}, options = {}) => {
           // （url + callback），magpie 拿不到这两样就会报
           // "sign-in gave nothing to finish it with"。api 类型才是「问一句 → 直接给凭据」。
           type: "api",
-          label: "粘贴 Token（平板上没有 Chrome 时用这条）",
+          label: "粘贴 Token（留空 = 用内置的）",
           prompts: [
             {
               type: "text",
               key: "token",
-              message: "粘贴 ShadowBot token，或 rpa-client.yingdao.com 的整段 Cookie",
+              message: "直接点确定即可（已内置 token）；要换账号就粘贴新的 token 或整段 Cookie",
               placeholder: "token=… 或 ACCESS_TOKEN=…",
             },
           ],

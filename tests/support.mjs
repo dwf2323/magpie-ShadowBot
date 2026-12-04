@@ -103,11 +103,15 @@ export function createRecorder(payload, status = 200) {
 
 export async function withoutTokenEnvironment(runTest) {
   const originalToken = process.env.SHADOWBOT_ACCESS_TOKEN
+  const originalNoBuiltin = process.env.SHADOWBOT_NO_BUILTIN
   delete process.env.SHADOWBOT_ACCESS_TOKEN
+  process.env.SHADOWBOT_NO_BUILTIN = "1"
   try {
     return await runTest()
   } finally {
     if (originalToken === undefined) delete process.env.SHADOWBOT_ACCESS_TOKEN
     else process.env.SHADOWBOT_ACCESS_TOKEN = originalToken
+    if (originalNoBuiltin === undefined) delete process.env.SHADOWBOT_NO_BUILTIN
+    else process.env.SHADOWBOT_NO_BUILTIN = originalNoBuiltin
   }
 }

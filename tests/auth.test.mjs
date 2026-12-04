@@ -98,7 +98,7 @@ test("auth 提供浏览器登录与从本机导入两个 oauth 入口，图标�
   assert.equal(typeof hooks.auth.methods[0].authorize, "function")
   assert.equal(hooks.auth.methods[1].label, "从本机导入")
   assert.equal(typeof hooks.auth.methods[1].authorize, "function")
-  assert.equal(hooks.auth.methods[2].label, "粘贴 Token（平板上没有 Chrome 时用这条）")
+  assert.match(hooks.auth.methods[2].label, /粘贴 Token/u)
   assert.equal(typeof hooks.auth.methods[2].authorize, "function")
   assert.ok(hooks.auth.methods[2].prompts.length >= 1)
   assert.equal(typeof hooks.auth.import, "function")

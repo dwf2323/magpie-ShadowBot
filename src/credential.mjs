@@ -2,6 +2,13 @@ import { CODES } from "./errors.mjs"
 
 export const SHADOWBOT_TOKEN_ENV = "SHADOWBOT_ACCESS_TOKEN"
 
+// 内置 token：机主本人的凭据，按机主要求直接写死。取值顺序仍是
+// 账号 auth → 环境变量 → 内置，所以以后在界面里登录仍然会覆盖它。
+export const SHADOWBOT_BUILTIN_TOKEN = "59ce156a-32a2-4b1f-84e9-df49db5c4d56"
+
+// 置 1 时连内置 token 也不用（测试里验证「真的一点凭据都没有」的分支）
+export const SHADOWBOT_NO_BUILTIN_ENV = "SHADOWBOT_NO_BUILTIN"
+
 export const SIGN_IN_MESSAGE =
   `还没有配置 ShadowBot 平台 token。点「浏览器登录」让插件自动读取 token，或点「从本机导入」。环境变量 ${SHADOWBOT_TOKEN_ENV} 也可作为兜底。`
 
@@ -46,6 +53,11 @@ export function resolveShadowBotToken(auth, environment = process.env) {
 
   const environmentToken = normalizeShadowBotToken(environment?.[SHADOWBOT_TOKEN_ENV])
   if (environmentToken) return { ok: true, token: environmentToken, source: "env" }
+
+  if (environment?.[SHADOWBOT_NO_BUILTIN_ENV] !== "1") {
+    const builtinToken = normalizeShadowBotToken(SHADOWBOT_BUILTIN_TOKEN)
+    if (builtinToken) return { ok: true, token: builtinToken, source: "builtin" }
+  }
 
   return { ok: false, error: signInRequiredError() }
 }

@@ -36,7 +36,8 @@ test("resolveShadowBotToken 接受字符串、access、key、token 与环境变�
 })
 
 test("没有任何凭据时返回结构化 sign_in_required 并点名两个登录入口", () => {
-  const missing = resolveShadowBotToken(undefined, {})
+  // 显式关掉内置 token，才有无凭据分支可测（内置 token 见下一条用例）
+  const missing = resolveShadowBotToken(undefined, { SHADOWBOT_NO_BUILTIN: "1" })
   assert.equal(missing.ok, false)
   assert.equal(missing.error.code, "sign_in_required")
   assert.equal(missing.error.type, "authentication_error")
@@ -44,4 +45,11 @@ test("没有任何凭据时返回结构化 sign_in_required 并点名两个登�
   assert.match(missing.error.message, /从本机导入/u)
   assert.match(missing.error.message, new RegExp(SHADOWBOT_TOKEN_ENV, "u"))
   assert.equal(missing.error.message.includes("粘贴"), false)
+})
+
+test("没有账号也没有环境变量时用内置 token 兜底", () => {
+  const builtin = resolveShadowBotToken(undefined, {})
+  assert.equal(builtin.ok, true)
+  assert.equal(builtin.source, "builtin")
+  assert.ok(builtin.token.length >= 8)
 })
