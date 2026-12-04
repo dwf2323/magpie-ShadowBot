@@ -4,10 +4,12 @@ import { readFileSync } from "node:fs"
 import { fetchAccountProfile, fetchChatQuota, verifyShadowBotToken } from "./src/account-info.mjs"
 import {
   SHADOWBOT_CONSOLE_LOGIN_URL,
+  SHADOWBOT_COOKIE_TOKEN_NAMES,
   SHADOWBOT_REGISTER_URL,
   browserLogin,
+  findChromiumBrowser,
 } from "./src/browser-login.mjs"
-import { resolveShadowBotToken } from "./src/credential.mjs"
+import { isTokenShaped, normalizeShadowBotToken, resolveShadowBotToken } from "./src/credential.mjs"
 import { CODES, jsonError, notImplemented, signInRequired } from "./src/errors.mjs"
 import { LOCAL_IMPORT_HINT, importLocalCredentials } from "./src/local-import.mjs"
 import {
@@ -196,6 +198,8 @@ function providerConfigModels(userModels) {
 export const ShadowBotPlugin = async (_ctx = {}, options = {}) => {
   const fetchImpl = typeof options.fetchImpl === "function" ? options.fetchImpl : fetch
   const browserLoginImpl = typeof options.browserLoginImpl === "function" ? options.browserLoginImpl : browserLogin
+  // 能不能自己开浏览器窗口，决定 authorize 里 opened 报 true 还是 false
+  const browserFindImpl = typeof options.browserFindImpl === "function" ? options.browserFindImpl : findChromiumBrowser
   const localImportImpl = typeof options.localImportImpl === "function" ? options.localImportImpl : importLocalCredentials
   const browserLoginOptions = options.browserLoginOptions || {}
   const localImportOptions = options.localImportOptions || {}
@@ -231,16 +235,59 @@ export const ShadowBotPlugin = async (_ctx = {}, options = {}) => {
       .catch((error) => ({ type: "failed", error: String(error?.message || error) }))
   }
 
+  // 没有本机 Chromium 的机器（Android 平板等）用这条：直接粘 token。
+  // ShadowBot 的登录态就是一个 token —— 浏览器里写在 localStorage 的 ACCESS_TOKEN，
+  // 或者 rpa-client.yingdao.com 上同名的 cookie。两种粘贴形式都认，
+  // 校验走和浏览器登录完全一样的账号资料接口，不额外消耗聊天次数。
+  function tokenFromPastedText(rawText) {
+    const text = String(rawText ?? "").trim()
+    if (!text) return ""
+    for (const segment of text.split(/[;\n]/u)) {
+      const separator = segment.indexOf("=")
+      if (separator <= 0) continue
+      const name = segment.slice(0, separator).trim()
+      if (!SHADOWBOT_COOKIE_TOKEN_NAMES.includes(name)) continue
+      const value = normalizeShadowBotToken(segment.slice(separator + 1))
+      if (value) return value
+    }
+    return normalizeShadowBotToken(text)
+  }
+
+  async function authorizeTokenPaste(inputs) {
+    const token = tokenFromPastedText(inputs?.token)
+    if (!isTokenShaped(token)) {
+      return { type: "failed", error: "粘贴的内容里没有找到 token（应当是一串字母数字，或整段 Cookie）" }
+    }
+    const profileResult = await accountProfileOf(token)
+    if (!profileResult.ok && profileResult.reason === "auth") {
+      return { type: "failed", error: "这个 token 无效或已过期，请重新登录 ShadowBot 后再复制一次" }
+    }
+    const profile = profileResult.ok
+      ? profileResult.profile
+      : { accountId: "", plan: "", expiresAt: "", remainDays: 0 }
+    return loginSuccess({ token, profile, fallbackAccountId: "ShadowBot", metadata: { source: "paste" } })
+  }
+
   async function authorizeBrowserLogin() {
+    // 没有本机 Chromium（Android 平板、精简系统、没装浏览器的机器）时**不能**声明
+    // opened: true —— 那等于告诉 magpie「窗口我已经开好了」，宿主就不再开页面，
+    // 而这里也 spawn 不出浏览器，用户看到的是「点了没反应」。
+    // 这时改成 opened: false，让宿主用自己的浏览器把登录页打开；token 读取仍然
+    // 需要本机 Chrome，所以顺带把「改用粘贴 Token」写在提示里。
+    const hasBrowser = Boolean(await browserFindImpl().catch(() => ""))
     const loginController = new AbortController()
     const loginPromise = startBrowserLogin(loginController.signal)
     return {
       url: consoleLoginUrl,
       method: "auto",
-      opened: true,
-      instructions:
-        `已打开 ShadowBot 控制台登录页：在窗口里手动登录，插件会自动读取 token 并用账号资料接口校验一次，不需要复制任何内容。` +
-        `没有影刀账号时，登录卡片上已补出「注册」入口，也可以直接打开 ${SHADOWBOT_REGISTER_URL} 注册，注册完成后回到登录页登录即可。`,
+      // true = 插件自己开了窗口；false = 交给宿主开，别两边都开
+      opened: hasBrowser,
+      instructions: hasBrowser
+        ? `已打开 ShadowBot 控制台登录页：在窗口里手动登录，插件会自动读取 token 并用账号资料接口校验一次，不需要复制任何内容。` +
+          `没有影刀账号时，登录卡片上已补出「注册」入口，也可以直接打开 ${SHADOWBOT_REGISTER_URL} 注册，注册完成后回到登录页登录即可。`
+        : `这台机器上没有找到 Chromium 内核浏览器，插件没法自己开窗口读 token —— 已让 magpie 用系统浏览器打开 ` +
+          `${SHADOWBOT_CONSOLE_LOGIN_URL} 登录页。登录成功后请用「粘贴 Token」这条入口把 token 贴进来` +
+          `（电脑上登录一次再粘也可以）。`,
       close: () => loginController.abort(),
       async callback(_value, callbackOptions = {}) {
         const callbackSignal = callbackOptions?.signal
@@ -382,6 +429,19 @@ export const ShadowBotPlugin = async (_ctx = {}, options = {}) => {
           type: "oauth",
           label: "从本机导入",
           authorize: authorizeLocalImport,
+        },
+        {
+          type: "oauth",
+          label: "粘贴 Token（平板上没有 Chrome 时用这条）",
+          prompts: [
+            {
+              type: "text",
+              key: "token",
+              message: "粘贴 ShadowBot token，或 rpa-client.yingdao.com 的整段 Cookie",
+              placeholder: "token=… 或 ACCESS_TOKEN=…",
+            },
+          ],
+          authorize: authorizeTokenPaste,
         },
       ],
 

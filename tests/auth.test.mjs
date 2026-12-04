@@ -91,13 +91,16 @@ test("auth 提供浏览器登录与从本机导入两个 oauth 入口，图标�
   assert.equal(hooks.auth.maxConcurrency, 5)
   assert.deepEqual(
     hooks.auth.methods.map((methodEntry) => methodEntry.type),
-    ["oauth", "oauth"],
+    ["oauth", "oauth", "oauth"],
   )
-  assert.equal(hooks.auth.methods.length, 2)
+  assert.equal(hooks.auth.methods.length, 3)
   assert.equal(hooks.auth.methods[0].label, "浏览器登录")
   assert.equal(typeof hooks.auth.methods[0].authorize, "function")
   assert.equal(hooks.auth.methods[1].label, "从本机导入")
   assert.equal(typeof hooks.auth.methods[1].authorize, "function")
+  assert.equal(hooks.auth.methods[2].label, "粘贴 Token（平板上没有 Chrome 时用这条）")
+  assert.equal(typeof hooks.auth.methods[2].authorize, "function")
+  assert.ok(hooks.auth.methods[2].prompts.length >= 1)
   assert.equal(typeof hooks.auth.import, "function")
   assert.equal(typeof hooks.auth.usage, "function")
 })
@@ -107,6 +110,7 @@ test("浏览器登录返回 oauth 描述，回调把带账号名的结果交给�
   const cloudFetch = createCloudFetch()
   const browserHooks = await ShadowBotPlugin({}, {
     fetchImpl: cloudFetch.fetchImpl,
+    browserFindImpl: async () => "/usr/bin/google-chrome",
     browserLoginImpl: async (loginOptions) => {
       receivedOptions.push(loginOptions)
       assert.equal(typeof loginOptions.verifyToken, "function")
@@ -902,4 +906,45 @@ test("provider.models 返回静态目录", async () => {
     "deepseek-v4.1-flash-1017",
     "deepseek-v4.1-flash-1017-magic",
   ])
+})
+
+test("没有本机 Chromium 时 opened 报 false，让宿主自己开登录页并提示改用粘贴", async () => {
+  const noBrowserHooks = await ShadowBotPlugin({}, {
+    browserFindImpl: async () => "",
+    browserLoginImpl: async () => ({ type: "failed", error: "没有找到 Chromium 内核浏览器" }),
+  })
+  const loginDescriptor = await noBrowserHooks.auth.methods[0].authorize()
+  assert.equal(loginDescriptor.opened, false)
+  assert.equal(loginDescriptor.url, SHADOWBOT_CONSOLE_LOGIN_URL)
+  assert.match(loginDescriptor.instructions, /粘贴 Token/u)
+})
+
+test("粘贴 Token：整段 Cookie 里取出 token 并校验通过", async () => {
+  const cloudFetch = createCloudFetch()
+  const pasteHooks = await ShadowBotPlugin({}, { fetchImpl: cloudFetch.fetchImpl })
+  const pasteMethod = pasteHooks.auth.methods[2]
+  assert.ok(Array.isArray(pasteMethod.prompts) && pasteMethod.prompts.length >= 1)
+
+  const pasted = await pasteMethod.authorize({
+    token: "lang=zh-CN; access_token=fake-browser-token; theme=dark",
+  })
+  assert.equal(pasted.type, "success")
+  assert.equal(pasted.access, "fake-browser-token")
+  assert.equal(pasted.metadata.source, "paste")
+})
+
+test("粘贴 Token：内容不成 token 形状时不发起请求、直接失败", async () => {
+  const cloudFetch = createCloudFetch()
+  const pasteHooks = await ShadowBotPlugin({}, { fetchImpl: cloudFetch.fetchImpl })
+  const pasted = await pasteHooks.auth.methods[2].authorize({ token: "这里没有 token" })
+  assert.equal(pasted.type, "failed")
+  assert.equal(cloudFetch.calls.length, 0)
+})
+
+test("粘贴 Token：云端判 token 失效时返回失败，不伪造成功", async () => {
+  const cloudFetch = createCloudFetch()
+  const pasteHooks = await ShadowBotPlugin({}, { fetchImpl: cloudFetch.fetchImpl })
+  const pasted = await pasteHooks.auth.methods[2].authorize({ token: "expired-token-xyz" })
+  assert.equal(pasted.type, "failed")
+  assert.match(pasted.error, /无效|过期/u)
 })

@@ -1,6 +1,6 @@
 {
   "name": "@baijiu666/magpie-shadowbot",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "magpie provider for 影刀 ShadowBot（影刀 RPA）：直连 api.winrobot360.com 的六个云端模型，聊天不需要桌面端。支持浏览器登录与从本机导入，账号名与套餐来自 /api/v1/user/info/rich。",
   "type": "module",
   "main": "./index.mjs",

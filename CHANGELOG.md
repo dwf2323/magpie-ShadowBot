@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.1 — 2026-12-04
+
+- 修「点了浏览器登录，平板上什么都不打开」：`authorize()` 以前无条件回报 `opened: true`（意思是「窗口我自己开好了」），宿主因此不再开页面；而插件开窗口靠 `spawn` 本机 Chromium，Android / 没装 Chromium 的机器上 spawn 不出来，结果就是没有窗口、也没有错误。
+  现在先探测本机有没有 Chromium：有就照旧 `opened: true`；没有就 `opened: false`，由宿主用系统浏览器打开 `https://rpa-client.yingdao.com/login`，并在提示里引导改用新的「粘贴 Token」入口。
+- 新增第三条登录方式「粘贴 Token」：直接贴 token，或贴 `rpa-client.yingdao.com` 的整段 Cookie（自动按 `token` / `ACCESS_TOKEN` / `accessToken` / `access_token` 取值）。校验仍走账号资料接口，与浏览器登录同一套判定，失败不会伪造成功。
+- 工厂新增可注入的 `browserFindImpl`（默认 `findChromiumBrowser`），浏览器探测因此可在测试里替换。
+- 自检新增 4 条：没有浏览器时 `opened` 必须是 false 且提示改用粘贴；整段 Cookie 能取出 token 并登录成功；不成 token 形状时不发请求；云端判失效时返回失败。
+
 ## 0.10.0 — 2026-12-03
 
 - 登录页补出注册入口：影刀客户端登录页 `https://rpa-client.yingdao.com/login` 本身没有注册按钮，插件在页面加载后往官方留白的 `.xybot-sso-login-logon` 容器里插入「还没账号？注册」，用的是官方 `.logon` 类名，样式由页面自己给，不写死颜色与字号。
