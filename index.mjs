@@ -431,7 +431,10 @@ export const ShadowBotPlugin = async (_ctx = {}, options = {}) => {
           authorize: authorizeLocalImport,
         },
         {
-          type: "oauth",
+          // ⚠ 必须是 "api"：oauth 类型的 authorize 返回的是「一个可继续的登录流程」
+          // （url + callback），magpie 拿不到这两样就会报
+          // "sign-in gave nothing to finish it with"。api 类型才是「问一句 → 直接给凭据」。
+          type: "api",
           label: "粘贴 Token（平板上没有 Chrome 时用这条）",
           prompts: [
             {

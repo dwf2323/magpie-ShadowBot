@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.2 — 2026-12-04
+
+- 修 0.10.1 的「粘贴 Token」入口被宿主拒绝：那条登录方式的 `type` 写成了 `oauth`。`oauth` 的 `authorize()` 必须返回一个可继续的流程（`url` + `callback`），而粘贴这条路是「问一句 → 直接给凭据」，拿不出 `url`/`callback`，magpie 于是报 `the sign-in failed: …'s sign-in gave nothing to finish it with`。改成 `type: "api"`（与 `prompts` + 直接返回凭据的语义一致）。
+- 自检同步：登录方式类型断言改为 `oauth / oauth / api`。
+
 ## 0.10.1 — 2026-12-04
 
 - 修「点了浏览器登录，平板上什么都不打开」：`authorize()` 以前无条件回报 `opened: true`（意思是「窗口我自己开好了」），宿主因此不再开页面；而插件开窗口靠 `spawn` 本机 Chromium，Android / 没装 Chromium 的机器上 spawn 不出来，结果就是没有窗口、也没有错误。

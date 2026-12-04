@@ -91,7 +91,7 @@ test("auth 提供浏览器登录与从本机导入两个 oauth 入口，图标�
   assert.equal(hooks.auth.maxConcurrency, 5)
   assert.deepEqual(
     hooks.auth.methods.map((methodEntry) => methodEntry.type),
-    ["oauth", "oauth", "oauth"],
+    ["oauth", "oauth", "api"],
   )
   assert.equal(hooks.auth.methods.length, 3)
   assert.equal(hooks.auth.methods[0].label, "浏览器登录")
@@ -317,8 +317,12 @@ test("auth.import 取消时返回结构化取消，并把 signal 传给本机导
   assert.equal(localImportCount, 0)
 })
 
-test("auth.methods 不再提供 api 类型与环境变量登录", () => {
-  assert.equal(hooks.auth.methods.some((methodEntry) => methodEntry.type === "api"), false)
+test("auth.methods 只保留一条 api 类型（粘贴 Token），仍不提供环境变量登录", () => {
+  // 上游原本没有 api 类型入口；0.10.2 加回一条，专给没有本机 Chromium 的机器
+  // （Android 平板）用。多一条就必须能回收两条，不允许再放第二个 api 入口。
+  const apiMethods = hooks.auth.methods.filter((methodEntry) => methodEntry.type === "api")
+  assert.equal(apiMethods.length, 1)
+  assert.match(apiMethods[0].label, /粘贴 Token/u)
   assert.equal(
     hooks.auth.methods.some((methodEntry) => String(methodEntry.label || "").includes(SHADOWBOT_TOKEN_ENV)),
     false,
