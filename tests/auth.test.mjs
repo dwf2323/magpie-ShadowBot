@@ -91,16 +91,16 @@ test("auth 提供浏览器登录与从本机导入两个 oauth 入口，图标�
   assert.equal(hooks.auth.maxConcurrency, 5)
   assert.deepEqual(
     hooks.auth.methods.map((methodEntry) => methodEntry.type),
-    ["oauth", "oauth", "api"],
+    ["oauth", "oauth", "oauth", "api"],
   )
-  assert.equal(hooks.auth.methods.length, 3)
+  assert.equal(hooks.auth.methods.length, 4)
   assert.equal(hooks.auth.methods[0].label, "浏览器登录")
   assert.equal(typeof hooks.auth.methods[0].authorize, "function")
-  assert.equal(hooks.auth.methods[1].label, "从本机导入")
-  assert.equal(typeof hooks.auth.methods[1].authorize, "function")
-  assert.match(hooks.auth.methods[2].label, /粘贴 Token/u)
-  assert.equal(typeof hooks.auth.methods[2].authorize, "function")
-  assert.ok(hooks.auth.methods[2].prompts.length >= 1)
+  assert.ok(hooks.auth.methods.some((m) => m.label.includes("从本机导入")))
+  assert.ok(hooks.auth.methods.some((m) => m.label.includes("一键登录")))
+  const pasteEntry = hooks.auth.methods.find((m) => m.label.includes("粘贴 Token"))
+  assert.equal(typeof pasteEntry.authorize, "function")
+  assert.ok(pasteEntry.prompts.length >= 1)
   assert.equal(typeof hooks.auth.import, "function")
   assert.equal(typeof hooks.auth.usage, "function")
 })
@@ -206,7 +206,7 @@ test("从本机导入：桌面端已登录时返回账号名、套餐，且不�
       ],
     }),
   })
-  const importFlow = await localHooks.auth.methods[1].authorize()
+  const importFlow = await localHooks.auth.methods.find((m) => m.label.includes("从本机导入")).authorize()
   assert.equal(importFlow.opened, true)
   assert.equal(typeof importFlow.callback, "function")
   const importResult = await importFlow.callback()
@@ -230,7 +230,7 @@ test("从本机导入：接口连不上时提示网络问题，不误报登录�
       credentials: [{ token: "fake-desktop-token", label: "测试账号", source: "desktop" }],
     }),
   })
-  const importFlow = await localHooks.auth.methods[1].authorize()
+  const importFlow = await localHooks.auth.methods.find((m) => m.label.includes("从本机导入")).authorize()
   const importResult = await importFlow.callback()
   assert.equal(importResult.type, "failed")
   assert.match(importResult.error, /连不上 ShadowBot 云端/u)
@@ -240,7 +240,7 @@ test("从本机导入：没有凭据时直接返回本机导入提示", async ()
   const localHooks = await ShadowBotPlugin({}, {
     localImportImpl: async () => ({ ok: false, error: "先启动并登录 ShadowBot 桌面端，再点「从本机导入」", credentials: [] }),
   })
-  const importFlow = await localHooks.auth.methods[1].authorize()
+  const importFlow = await localHooks.auth.methods.find((m) => m.label.includes("从本机导入")).authorize()
   const importResult = await importFlow.callback()
   assert.equal(importResult.type, "failed")
   assert.match(importResult.error, /先启动并登录 ShadowBot/u)
@@ -252,7 +252,7 @@ test("从本机导入：实现抛异常时也返回结构化失败", async () =>
       throw new Error("读取本机登录态失败")
     },
   })
-  const importFlow = await localHooks.auth.methods[1].authorize()
+  const importFlow = await localHooks.auth.methods.find((m) => m.label.includes("从本机导入")).authorize()
   const importResult = await importFlow.callback()
   assert.equal(importResult.type, "failed")
   assert.match(importResult.error, /读取本机登录态失败/u)
@@ -926,7 +926,7 @@ test("没有本机 Chromium 时 opened 报 false，让宿主自己开登录页�
 test("粘贴 Token：整段 Cookie 里取出 token 并校验通过", async () => {
   const cloudFetch = createCloudFetch()
   const pasteHooks = await ShadowBotPlugin({}, { fetchImpl: cloudFetch.fetchImpl })
-  const pasteMethod = pasteHooks.auth.methods[2]
+  const pasteMethod = pasteHooks.auth.methods.find((m) => m.label.includes("粘贴 Token"))
   assert.ok(Array.isArray(pasteMethod.prompts) && pasteMethod.prompts.length >= 1)
 
   const pasted = await pasteMethod.authorize({
@@ -940,7 +940,7 @@ test("粘贴 Token：整段 Cookie 里取出 token 并校验通过", async () =>
 test("粘贴 Token：内容不成 token 形状时不发起请求、直接失败", async () => {
   const cloudFetch = createCloudFetch()
   const pasteHooks = await ShadowBotPlugin({}, { fetchImpl: cloudFetch.fetchImpl })
-  const pasted = await pasteHooks.auth.methods[2].authorize({ token: "这里没有 token" })
+  const pasted = await pasteHooks.auth.methods.find((m) => m.label.includes("粘贴 Token")).authorize({ token: "这里没有 token" })
   assert.equal(pasted.type, "failed")
   assert.equal(cloudFetch.calls.length, 0)
 })
@@ -948,7 +948,7 @@ test("粘贴 Token：内容不成 token 形状时不发起请求、直接失败"
 test("粘贴 Token：云端判 token 失效时返回失败，不伪造成功", async () => {
   const cloudFetch = createCloudFetch()
   const pasteHooks = await ShadowBotPlugin({}, { fetchImpl: cloudFetch.fetchImpl })
-  const pasted = await pasteHooks.auth.methods[2].authorize({ token: "expired-token-xyz" })
+  const pasted = await pasteHooks.auth.methods.find((m) => m.label.includes("粘贴 Token")).authorize({ token: "expired-token-xyz" })
   assert.equal(pasted.type, "failed")
   assert.match(pasted.error, /无效|过期/u)
 })

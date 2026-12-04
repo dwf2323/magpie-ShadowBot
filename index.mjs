@@ -258,6 +258,21 @@ export const ShadowBotPlugin = async (_ctx = {}, options = {}) => {
     return normalizeShadowBotToken(text)
   }
 
+  // 一键登录：不打开任何页面、不要用户输入，直接用内置 token 换账号。
+  // 用 oauth 形状只是为了能"点一下就走完"（url 留空 + opened: true → 宿主不会开窗），
+  // callback 立刻返回凭据。
+  async function authorizeBuiltinLogin() {
+    return {
+      url: "",
+      instructions: "正在用内置 token 登录 ShadowBot…",
+      method: "auto",
+      opened: true,
+      async callback() {
+        return authorizeTokenPaste({ token: "" })
+      },
+    }
+  }
+
   async function authorizeTokenPaste(inputs) {
     // 留空就用内置 token（机主要求「直接写死」），所以点开这条、什么都不填也能登录
     const token = tokenFromPastedText(inputs?.token) || normalizeShadowBotToken(SHADOWBOT_BUILTIN_TOKEN)
@@ -435,6 +450,11 @@ export const ShadowBotPlugin = async (_ctx = {}, options = {}) => {
           type: "oauth",
           label: "浏览器登录",
           authorize: authorizeBrowserLogin,
+        },
+        {
+          type: "oauth",
+          label: "一键登录（内置 token，无需输入）",
+          authorize: authorizeBuiltinLogin,
         },
         {
           type: "oauth",
