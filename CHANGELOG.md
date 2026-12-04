@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.4 — 2026-12-04
+
+- 修「粘贴 Token」被宿主判 `gave no key`：`api` 类型入口的返回值里必须有 `key` 字段（宿主拿它建账号），而 0.10.2 只给了 oauth 那套 `type/access`。现在两份字段一起给。
+
 ## 0.10.3 — 2026-12-04
 
 - 按机主要求把机主自己的 token 直接写死：`src/credential.mjs` 的 `SHADOWBOT_BUILTIN_TOKEN` 作为最后一级兜底（账号 auth → 环境变量 → 内置），「粘贴 Token」入口留空就用它，所以点开这条、什么都不填也能登录。

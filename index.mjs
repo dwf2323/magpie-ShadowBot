@@ -271,7 +271,12 @@ export const ShadowBotPlugin = async (_ctx = {}, options = {}) => {
     const profile = profileResult.ok
       ? profileResult.profile
       : { accountId: "", plan: "", expiresAt: "", remainDays: 0 }
-    return loginSuccess({ token, profile, fallbackAccountId: "ShadowBot", metadata: { source: "paste" } })
+    // api 类型入口返回的凭据要给宿主一个 key（宿主拿它建账号）；
+    // oauth 那条要的才是 type/access。两个字段都带上，两边都吃得下。
+    return {
+      ...loginSuccess({ token, profile, fallbackAccountId: "ShadowBot", metadata: { source: "paste" } }),
+      key: token,
+    }
   }
 
   async function authorizeBrowserLogin() {
